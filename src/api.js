@@ -1,7 +1,7 @@
 // 서버(Cloudflare Pages Functions). 화면은 정답을 모름 — 채점·분기·기록은 전부 여기서 함.
 import { SCHEMA, MIGRATE } from './schema.js';
 import { SAMPLE } from './sample.js';
-import { RULES, LEVEL_NAME, LEVEL_NUM, startLevel, advance, makeInstance, grade, hintOf, validateUnitFile } from './engine.js';
+import { RULES, LEVEL_NAME, LEVEL_NUM, startLevel, advance, makeInstance, grade, hintOf, validateUnitFile, sampleWarnings } from './engine.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -390,7 +390,9 @@ const TEACHER = {
       const refs = [...(T.prereq || []), ...T.items.flatMap((it) => (it.mistakes || []).map((m) => m.prereq).filter(Boolean))];
       for (const ref of refs) if (!(await resolveRef(db, ref))) missing.add(`${ref.unit} / ${ref.type}`);
     }
-    return json({ ok: true, unit: u.id, lessons: data.lessons.length, items: count, replaced: !!existed, missing: [...missing] });
+    let warnings = [];
+    try { warnings = sampleWarnings(data).slice(0, 12); } catch { /* 확인 실패는 무시 */ }
+    return json({ ok: true, unit: u.id, lessons: data.lessons.length, items: count, replaced: !!existed, missing: [...missing], warnings });
   },
 
   // 우리 반 학년 정하기: 학생 화면에는 이 학년 단원의 열린 차시만 보임 (선수 유형 준비 문제는 학년과 상관없이 나감)

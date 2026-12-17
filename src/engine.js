@@ -57,7 +57,12 @@ export function advance(p, r, levels) {
 
 // ───────── 문항 만들기 ─────────
 const rnd = (min, max, step = 1) => min + step * Math.floor(Math.random() * (Math.floor((max - min) / step) + 1));
-const fill = (text, vars) => String(text ?? '').replace(/\{([^{}]+)\}/g, (m, k) => (k.trim() in vars ? fmt(vars[k.trim()]) : m));
+// 숫자 뒤 조사 맞추기: '27와' → '27과', '20를' → '20을' (숫자를 우리말로 읽을 때 받침 기준)
+const BATCHIM = { 0: true, 1: true, 2: false, 3: true, 4: false, 5: false, 6: true, 7: true, 8: true, 9: false };
+const hasBatchim = (num) => (/^\d+$/.test(num) && /0$/.test(num) ? true : BATCHIM[num.slice(-1)]);
+const PAIRS = { 와: ['과', '와'], 과: ['과', '와'], 은: ['은', '는'], 는: ['은', '는'], 이: ['이', '가'], 가: ['이', '가'], 을: ['을', '를'], 를: ['을', '를'] };
+const fixJosa = (t) => t.replace(/(\d+(?:\.\d+)?)(와|과|은|는|이|가|을|를)(?![가-힣])/g, (m, n, j) => n + PAIRS[j][hasBatchim(n) ? 0 : 1]);
+const fill = (text, vars) => fixJosa(String(text ?? '').replace(/\{([^{}]+)\}/g, (m, k) => (k.trim() in vars ? fmt(vars[k.trim()]) : m)));
 const fmt = (v) => (typeof v === 'number' ? String(Math.round(v * 1e6) / 1e6) : String(v));
 
 function sampleVars(body) {
@@ -212,4 +217,42 @@ export function validateUnitFile(data) {
     });
   });
   return { errs, count };
+}
+
+// 올린 뒤 교사에게 보여 줄 '확인할 것' (오류는 아님): 숫자를 여러 번 뽑아 보며
+// 오개념 값이 정답과 같아지는 경우, 음수·소수 정답, 같은 단계 고정형 문항 부족을 찾음
+export function sampleWarnings(data, tries = 60) {
+  const out = [];
+  const LV = ['하', '중', '상'];
+  (data.lessons || []).forEach((L) => (L.types || []).forEach((T) => {
+    const where = `${L.no}차시 ${T.title}`;
+    for (const lv of LV) {
+      const fixed = (T.items || []).filter((it) => it.level === lv && it.kind === 'fixed').length;
+      const vars = (T.items || []).filter((it) => it.level === lv && it.kind === 'var').length;
+      if (!vars && fixed > 0 && fixed < 3) out.push(`${where} ${lv}: 고정형 ${fixed}문항뿐 — 같은 문제가 반복될 수 있음 (3문항 이상 권장)`);
+    }
+    for (const it of T.items || []) {
+      const label = `${where} ${it.level}`;
+      if (it.kind === 'fixed') {
+        if (it.choices && (it.mistakes || []).some((m) => m.choice === it.answer)) out.push(`${label}: 정답 보기에 오개념 꼬리표가 붙어 있음`);
+        continue;
+      }
+      let overlap = null, odd = null;
+      for (let k = 0; k < tries && !(overlap && odd); k++) {
+        let inst;
+        try { inst = makeInstance({ kind: 'var', body: it }); } catch { break; }
+        const parts = String(inst.correct_answer).split(' ; ').map(Number);
+        if (!odd && parts.some((x) => !isFinite(x) || x < 0)) odd = `${inst.prompt.replace(/\n/g, ' ')} → ${inst.correct_answer}`;
+        if (!overlap) for (const m of it.mistakes || []) {
+          try {
+            const mv = [].concat(m.expr).map((e) => evalExpr(e, inst.vars));
+            if (mv.length === parts.length && mv.every((x, j) => Math.abs(x - parts[j]) < 1e-9)) { overlap = `'${m.tag}' 값이 정답과 같아짐 (예: ${inst.prompt.replace(/\n/g, ' ')})`; break; }
+          } catch { /* 형식 검사에서 이미 걸러짐 */ }
+        }
+      }
+      if (overlap) out.push(`${label}: ${overlap}`);
+      if (odd) out.push(`${label}: 정답이 음수이거나 계산되지 않음 (예: ${odd})`);
+    }
+  }));
+  return out;
 }

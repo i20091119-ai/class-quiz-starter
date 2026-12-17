@@ -288,6 +288,7 @@ async function upload(from) {
       try {
         const r = await api('/upload', { data, replace });
         okN++; itemN += r.items; (r.missing || []).forEach((m) => missing.add(m));
+        if ((r.warnings || []).length) out.push(`<div class="notice"><b>${esc(f.name)} — 확인할 것 ${r.warnings.length}개</b> (등록은 됨. 문항을 고치려면 이 내용을 AI에게 붙여 넣고 고친 전체 JSON 을 받아 다시 올리기)<ul>${r.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>`);
         if (!many) out.push(`<p style="color:var(--ok);font-weight:700">등록 완료 — ${r.lessons}개 차시, ${r.items}문항${r.replaced ? ' (기존 단원 교체)' : ''}. 차시는 잠금 상태로 등록됨. 아래에서 열기.</p>`);
       } catch (e) {
         if (e.status === 409) {
