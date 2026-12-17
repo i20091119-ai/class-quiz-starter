@@ -9,7 +9,9 @@ GitHub(코드) + Cloudflare Workers(화면·서버) + D1(기록).
 
 1. GitHub·Cloudflare 가입
 2. 위 **Deploy to Cloudflare** 버튼
-3. Git account → GitHub 연결 (Create private Git repository 체크 권장)
+3. Git account → 처음이면 New GitHub connection → Authorize → Install & Authorize
+   - 연결 뒤 'No Git repositories found' 화면이 나오면: 이 README로 돌아와 배포 버튼 한 번 더 → Git account 목록에서 내 계정 선택
+   - Create private Git repository 체크 권장
 4. Project name `class-quiz` · D1 database `Create new` 그대로 → **Deploy**
 5. 주소 받기 (`https://class-quiz.○○○.workers.dev`)
 
