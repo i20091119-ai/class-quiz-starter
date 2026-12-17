@@ -304,7 +304,9 @@ async function upload(from) {
     };
     await send(false);
   }
+  const keepPaste = from === 'paste' && !okN ? $('paste').value : '';
   await loadMeta(); renderUnits();
+  if (keepPaste) $('paste').value = keepPaste;
   // 마지막에 다시 검사: 뒤에 올린 단원으로 선수 유형이 채워졌는지
   const still = [];
   meta.units.forEach((u) => u.lessons.forEach((l) => l.types.forEach((t) => (t.prereq_view || []).forEach((p) => { if (!p.ok) still.push(`${p.unit} / ${p.type}`); }))));

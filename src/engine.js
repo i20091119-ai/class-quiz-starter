@@ -256,3 +256,33 @@ export function sampleWarnings(data, tries = 60) {
   }));
   return out;
 }
+
+// AI가 자주 내는 작은 형식 차이를 올리기 전에 바로잡음 (내용은 바꾸지 않음)
+// - 여러 칸 답의 오개념 expr 를 [{expr,unit}] 꼴로 쓴 것 → ["식", ...]
+// - 고정형 단답 정답·오개념 답을 숫자로 쓴 것 → 글자
+// - 선택형 정답을 보기 글자로 쓴 것 → 보기 번호
+export function normalizeUnit(data) {
+  const asExpr = (e) => (e && typeof e === 'object' && !Array.isArray(e) && 'expr' in e ? e.expr : e);
+  for (const L of data?.lessons || []) for (const T of L.types || []) for (const it of T.items || []) {
+    if (it.kind === 'var') {
+      if (Array.isArray(it.answer)) it.answer = it.answer.map((a) => (typeof a === 'string' ? { expr: a, unit: '' } : a));
+      for (const m of it.mistakes || []) if (Array.isArray(m.expr)) m.expr = m.expr.map(asExpr); else m.expr = asExpr(m.expr);
+    } else if (it.kind === 'fixed') {
+      if (Array.isArray(it.choices)) {
+        if (typeof it.answer === 'string') {
+          const i = it.choices.indexOf(it.answer);
+          if (i >= 0) it.answer = i + 1; else if (/^\d+$/.test(it.answer)) it.answer = Number(it.answer);
+        }
+        for (const m of it.mistakes || []) if (typeof m.choice === 'string') {
+          const i = it.choices.indexOf(m.choice);
+          m.choice = i >= 0 ? i + 1 : Number(m.choice) || m.choice;
+        }
+      } else {
+        if (typeof it.answer === 'number') it.answer = String(it.answer);
+        if (Array.isArray(it.answer)) it.answer = it.answer.map(String);
+        for (const m of it.mistakes || []) if (typeof m.answer === 'number') m.answer = String(m.answer);
+      }
+    }
+  }
+  return data;
+}

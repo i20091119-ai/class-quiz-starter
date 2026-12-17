@@ -1,7 +1,7 @@
 // 서버(Cloudflare Pages Functions). 화면은 정답을 모름 — 채점·분기·기록은 전부 여기서 함.
 import { SCHEMA, MIGRATE } from './schema.js';
 import { SAMPLE } from './sample.js';
-import { RULES, LEVEL_NAME, LEVEL_NUM, startLevel, advance, makeInstance, grade, hintOf, validateUnitFile, sampleWarnings } from './engine.js';
+import { RULES, LEVEL_NAME, LEVEL_NUM, startLevel, advance, makeInstance, grade, hintOf, validateUnitFile, sampleWarnings, normalizeUnit } from './engine.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -364,6 +364,7 @@ const TEACHER = {
   // 문항 파일(JSON) 올리기. 같은 unit.id 가 있으면 그 단원을 통째로 바꿈(그 단원의 응답 기록도 지워짐).
   async upload(env, body) {
     const data = body.data;
+    normalizeUnit(data);
     const { errs, count } = validateUnitFile(data);
     if (errs.length) return json({ error: '문항 파일 형식 오류', details: errs.slice(0, 30) }, 400);
     const db = env.DB, u = data.unit;
