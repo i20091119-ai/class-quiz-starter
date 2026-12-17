@@ -248,6 +248,10 @@ function renderUnits() {
     catch (e) { $('sampleMsg').textContent = e.status === 409 ? '이미 들어 있음' : e.message; }
   };
   $('aiCopy').onclick = makeAiRequest;
+  // 단원 목록을 다시 그려도 적어 둔 요청문 칸이 지워지지 않게
+  const AI_F = ['aiGrade', 'aiNo', 'aiTitle', 'aiStd', 'aiLessons'];
+  try { const saved = JSON.parse(store.get('aiForm') || '{}'); AI_F.forEach((k) => { if (saved[k] != null) $(k).value = saved[k]; }); } catch {}
+  AI_F.forEach((k) => ($(k).oninput = $(k).onchange = () => store.set('aiForm', JSON.stringify(Object.fromEntries(AI_F.map((x) => [x, $(x).value]))))));
   $('tUnits').querySelectorAll('[data-lesson]').forEach((c) => (c.onchange = async () => { await api('/lesson-open', { lesson_id: Number(c.dataset.lesson), open: c.checked }); await loadMeta(); }));
   $('tUnits').querySelectorAll('[data-all]').forEach((b) => (b.onclick = async () => {
     const u = meta.units.find((x) => x.id === b.dataset.all);
@@ -288,8 +292,8 @@ async function upload(from) {
       try {
         const r = await api('/upload', { data, replace });
         okN++; itemN += r.items; (r.missing || []).forEach((m) => missing.add(m));
-        if ((r.warnings || []).length) out.push(`<div class="notice"><b>${esc(f.name)} — 확인할 것 ${r.warnings.length}개</b> (등록은 됨. 문항을 고치려면 이 내용을 AI에게 붙여 넣고 고친 전체 JSON 을 받아 다시 올리기)<ul>${r.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>`);
         if (!many) out.push(`<p style="color:var(--ok);font-weight:700">등록 완료 — ${r.lessons}개 차시, ${r.items}문항${r.replaced ? ' (기존 단원 교체)' : ''}. 차시는 잠금 상태로 등록됨. 아래에서 열기.</p>`);
+        if ((r.warnings || []).length) out.push(`<div class="notice"><b>${esc(f.name)} — 확인할 것 ${r.warnings.length}개</b> (등록은 됨. 문항을 고치려면 이 내용을 AI에게 붙여 넣고 고친 전체 JSON 을 받아 다시 올리기)<ul>${r.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>`);
       } catch (e) {
         if (e.status === 409) {
           if (!many && confirm('같은 단원(id)이 이미 있음. 교체하면 그 단원의 학생 응답 기록도 지워짐. 교체?')) return send(true);
