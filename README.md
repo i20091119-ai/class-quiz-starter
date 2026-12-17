@@ -9,18 +9,19 @@ GitHub(코드) + Cloudflare Workers(화면·서버) + D1(기록).
 
 1. GitHub·Cloudflare 가입
 2. 위 **Deploy to Cloudflare** 버튼
-3. GitHub 연결 → 저장소 이름 확인
-4. `TEACHER_PASSWORD` 칸에 교사 암호
-5. **Create and deploy** → 주소 받기 (`https://class-quiz.○○○.workers.dev`)
+3. Git account → GitHub 연결 (Create private Git repository 체크 권장)
+4. Project name `class-quiz` · D1 database `Create new` 그대로 → **Deploy**
+5. 주소 받기 (`https://class-quiz.○○○.workers.dev`)
 
 ## 쓰기
 
-1. `주소/teacher` → 교사 암호
-2. [설정] 표 만들기
-3. 오른쪽 위 '우리 반' 학년
-4. [단원·문항 관리] 예시 단원 넣기 또는 내 단원 파일 올리기 → 차시 열기
-5. [학생] 학생 수
-6. 학생: `주소` → 번호 + 숫자 4자리
+1. `주소/teacher` → 처음 한 번 **교사 암호 정하기** (배포 직후 바로. 먼저 정한 사람이 교사)
+2. 오른쪽 위 '우리 반' 학년
+3. [단원·문항 관리] 예시 단원 넣기 또는 내 단원 파일 올리기 → 차시 열기
+4. [학생] 학생 수
+5. 학생: `주소` → 번호 + 숫자 4자리
+
+교사 암호를 잊으면: Cloudflare › Workers › class-quiz › Settings › Variables and Secrets › Runtime 에 `TEACHER_PASSWORD`(Secret) 추가 → 그 값이 교사 암호가 됨
 
 ## 내 단원 만들기
 
@@ -42,3 +43,4 @@ GitHub에서 파일을 고쳐 저장(Commit)하면 Cloudflare가 자동으로 �
 - 학생 이름 저장 안 함. 번호와 비밀번호(암호화)만
 - 정답은 D1 에만. 학생 화면으로 보내지 않음
 - 내 문항 파일(.json)은 이 저장소에 올리지 않기 (공개 저장소면 정답이 보임)
+- 교사 암호는 D1 에 해시로만 저장

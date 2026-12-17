@@ -19,9 +19,11 @@
     <div class="card">
       <img class="art hero" src="/img/teacher.png" alt="" onerror="this.remove()">
       <form id="loginForm">
-        <label for="pw">교사 암호</label>
+        <label for="pw" id="pwLabel">교사 암호</label>
         <input id="pw" type="password" autocomplete="current-password" required style="letter-spacing:0;font-size:18px">
-        <button class="btn primary" type="submit">들어가기</button>
+        <div id="pw2Wrap" class="hidden" style="margin-top:10px"><label for="pw2">한 번 더</label>
+        <input id="pw2" type="password" autocomplete="new-password" style="letter-spacing:0;font-size:18px"></div>
+        <button class="btn primary" type="submit" id="loginBtn">들어가기</button>
         <div class="msg" id="loginMsg" role="alert"></div>
       </form>
     </div>

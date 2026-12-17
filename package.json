@@ -3,8 +3,9 @@
   "private": true,
   "cloudflare": {
     "bindings": {
-      "TEACHER_PASSWORD": { "description": "교사 화면에 들어갈 때 쓰는 암호. 학생에게 알려 주지 않기." },
-      "DB": { "description": "학생·문항·응답 기록을 담는 데이터베이스. 새로 만들기(Create new) 그대로." }
+      "DB": {
+        "description": "학생·문항·응답 기록을 담는 데이터베이스. 새로 만들기(Create new) 그대로."
+      }
     }
   }
 }

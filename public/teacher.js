@@ -26,13 +26,36 @@ async function api(path, body, raw) {
 }
 const say = (m) => ($('mainMsg').textContent = m || '');
 
-function logout() { store.del('ttoken'); $('vMain').classList.add('hidden'); $('who').classList.add('hidden'); $('vLogin').classList.remove('hidden'); }
+function logout() { store.del('ttoken'); $('vMain').classList.add('hidden'); $('who').classList.add('hidden'); $('vLogin').classList.remove('hidden'); checkFirst(); }
 $('logout').onclick = logout;
+// 처음 쓰는 앱이면(교사 암호가 아직 없으면) 로그인 칸을 '교사 암호 정하기'로 바꿈
+let firstSetup = false;
+function setupMode(on) {
+  firstSetup = on;
+  $('pwLabel').textContent = on ? '처음 한 번: 교사 암호 정하기 (4글자 이상)' : '교사 암호';
+  $('pw2Wrap').classList.toggle('hidden', !on);
+  $('pw2').required = on;
+  $('loginBtn').textContent = on ? '암호 정하고 들어가기' : '들어가기';
+  $('pw').autocomplete = on ? 'new-password' : 'current-password';
+}
+async function checkFirst() {
+  try { await api('/login', { password: '' }); } catch (err) { setupMode(err.status === 428); }
+}
 $('loginForm').onsubmit = async (e) => {
   e.preventDefault();
   $('loginMsg').textContent = '';
-  try { store.set('ttoken', (await api('/login', { password: $('pw').value })).token); $('pw').value = ''; start(); }
-  catch (err) { $('loginMsg').textContent = err.message; }
+  try {
+    if (firstSetup) {
+      if ($('pw').value.length < 4) { $('loginMsg').textContent = '암호는 4글자 이상'; return; }
+      if ($('pw').value !== $('pw2').value) { $('loginMsg').textContent = '두 칸의 암호가 다름'; return; }
+      store.set('ttoken', (await api('/set-password', { password: $('pw').value })).token);
+      setupMode(false);
+    } else store.set('ttoken', (await api('/login', { password: $('pw').value })).token);
+    $('pw').value = ''; $('pw2').value = ''; start();
+  } catch (err) {
+    if (err.status === 428) { setupMode(true); $('loginMsg').textContent = '이 앱은 아직 교사 암호가 없음. 새로 정하기.'; return; }
+    $('loginMsg').textContent = err.message;
+  }
 };
 
 // ── 탭
@@ -370,4 +393,4 @@ function renderSetup() {
   };
 }
 
-if (store.get('ttoken')) start(); else $('vLogin').classList.remove('hidden');
+if (store.get('ttoken')) start(); else { $('vLogin').classList.remove('hidden'); checkFirst(); }

@@ -11,8 +11,24 @@ const now = () => new Date().toISOString();
 // ───────── 로그인 토큰 (서명해서 위조 방지) ─────────
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+// 교사 암호: Cloudflare 비밀(TEACHER_PASSWORD)이 있으면 그것, 없으면 처음 접속한 교사가 정해 D1 settings 에 저장한 값(솔트$해시)
+let stored = { v: null, at: 0 };
+async function storedPw(env) {
+  if (stored.v !== null && Date.now() - stored.at < 60000) return stored.v;
+  let v = '';
+  try { v = (await env.DB.prepare("SELECT v FROM settings WHERE k='tpw'").first())?.v || ''; } catch { v = ''; }
+  stored = { v, at: Date.now() };
+  return v;
+}
+async function secretOf(env) {
+  if (env.TEACHER_PASSWORD) return 'env:' + env.TEACHER_PASSWORD;
+  const v = await storedPw(env);
+  return v ? 'db:' + v : '';
+}
 async function sign(env, text) {
-  const key = await crypto.subtle.importKey('raw', enc.encode('quiz:' + env.TEACHER_PASSWORD), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const secret = await secretOf(env);
+  if (!secret) throw new Error('교사 암호를 아직 정하지 않음. 교사 화면(주소/teacher)에서 먼저 정하기.');
+  const key = await crypto.subtle.importKey('raw', enc.encode('quiz:' + secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return hex(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
 }
 async function makeToken(env, who, hours) {
@@ -23,6 +39,7 @@ async function readToken(env, req) {
   const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   const [who, exp, sig] = tok.split('.');
   if (!who || !exp || !sig || Number(exp) < Date.now()) return null;
+  if (!(await secretOf(env))) return null;
   if ((await sign(env, `${who}.${exp}`)) !== sig) return null;
   return who; // 't' = 교사, 's12' = 12번 학생
 }
@@ -33,13 +50,34 @@ export async function handle({ request, env, params }) {
   const path = '/' + [].concat(params.path || []).join('/');
   try {
     if (!env.DB) return fail('D1 데이터베이스가 연결되지 않음. Cloudflare 설정 > 바인딩에서 변수 이름 DB 로 연결 후 다시 배포.', 500);
-    if (!env.TEACHER_PASSWORD) return fail('교사 암호가 없음. Cloudflare 설정 > 변수에 TEACHER_PASSWORD 추가 후 다시 배포.', 500);
     const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
     const q = new URL(request.url).searchParams;
 
     if (path === '/login') return await studentLogin(env, body);
     if (path === '/teacher/login') {
-      if (String(body.password || '') !== String(env.TEACHER_PASSWORD)) return fail('암호가 다름', 401);
+      const pw = String(body.password || '');
+      if (env.TEACHER_PASSWORD) {
+        if (pw !== String(env.TEACHER_PASSWORD)) return fail('암호가 다름', 401);
+      } else {
+        const v = await storedPw(env);
+        if (!v) return json({ error: '교사 암호를 아직 정하지 않음', need_setup: true }, 428);
+        const [salt, h] = v.split('$');
+        if ((await pinHash(pw, salt)) !== h) return fail('암호가 다름', 401);
+      }
+      return json({ token: await makeToken(env, 't', 12) });
+    }
+    // 처음 한 번: 교사 암호 정하기 (Cloudflare 비밀이 없고, 아직 정한 암호도 없을 때만). 표도 함께 만듦
+    if (path === '/teacher/set-password') {
+      if (env.TEACHER_PASSWORD || (await storedPw(env))) return fail('교사 암호가 이미 정해져 있음', 409);
+      const pw = String(body.password || '');
+      if (pw.length < 4) return fail('암호는 4글자 이상');
+      await env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q)));
+      for (const m of MIGRATE) { try { await env.DB.prepare(m).run(); } catch { /* 이미 있음 */ } }
+      const salt = crypto.randomUUID();
+      const v = `${salt}$${await pinHash(pw, salt)}`;
+      const r = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES ('tpw', ?)").bind(v).run();
+      if (!r.meta.changes) return fail('교사 암호가 이미 정해져 있음', 409);
+      stored = { v, at: Date.now() };
       return json({ token: await makeToken(env, 't', 12) });
     }
 
