@@ -203,7 +203,10 @@ function renderUnits() {
   $('tUnits').innerHTML = `
     <div class="card"><h2>문항 파일 올리기</h2>
       <p class="note">AI로 만든 문항 파일(.json)을 고르면 형식을 검사한 뒤 등록. 정답은 데이터베이스에만 저장되고 학생 화면으로 나가지 않음.</p>
-      <div class="row"><input type="file" id="file" accept=".json,application/json" multiple><button class="btn primary" id="up">올리기</button></div>
+      <div class="row"><input type="file" id="file" accept=".json,application/json,.txt,text/plain" multiple><button class="btn primary" id="up">파일 올리기</button></div>
+      <label style="margin-top:14px">또는 AI가 준 답을 그대로 붙여 넣기 (Ctrl+V)</label>
+      <textarea id="paste" rows="4" placeholder="AI 답에서 복사 버튼을 누르거나 전체 선택해 복사한 뒤 여기에 붙여 넣기. 앞뒤 설명이 섞여 있어도 됨."></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn primary" id="upPaste">붙여 넣은 내용 올리기</button></div>
       <div id="upMsg" style="margin-top:10px"></div>
     </div>
     <div class="card"><h2>예시 단원</h2>
@@ -237,7 +240,8 @@ function renderUnits() {
           <label class="switch" style="margin:0"><input type="checkbox" data-lesson="${l.id}" ${l.open ? 'checked' : ''}> 열림</label></div>`).join('')}
       </div>`).join('') || '<p class="note">아직 없음.</p>'}
     </div>`;
-  $('up').onclick = upload;
+  $('up').onclick = () => upload('file');
+  $('upPaste').onclick = () => upload('paste');
   $('sample').onclick = async () => {
     $('sampleMsg').textContent = '넣는 중…';
     try { const r = await api('/load-sample', {}); $('sampleMsg').textContent = `완료 — ${r.lessons}개 차시, ${r.items}문항. 아래에서 차시 열기.`; await loadMeta(); const m = $('sampleMsg').textContent; renderUnits(); $('sampleMsg').textContent = m; }
@@ -256,9 +260,21 @@ function renderUnits() {
   }));
 }
 
-async function upload() {
-  const files = [...$('file').files], box = $('upMsg');
-  if (!files.length) { box.innerHTML = '<span class="msg">파일을 먼저 고르기 (여러 개 한꺼번에 가능)</span>'; return; }
+// AI 답에서 JSON 부분만 꺼냄: ```json 울타리, 앞뒤 설명, BOM 을 걷어 냄
+function pickJson(text) {
+  let t = String(text || '').replace(/^\uFEFF/, '').replace(/```(?:json)?/gi, '');
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b < a) throw new Error('{ 로 시작하는 JSON 이 없음');
+  t = t.slice(a, b + 1).replace(/[\u201C\u201D]/g, '"');
+  return JSON.parse(t);
+}
+
+async function upload(from) {
+  const box = $('upMsg');
+  const files = from === 'paste'
+    ? ($('paste').value.trim() ? [{ name: '붙여 넣은 내용', text: async () => $('paste').value }] : [])
+    : [...$('file').files];
+  if (!files.length) { box.innerHTML = `<span class="msg">${from === 'paste' ? 'AI 답을 먼저 붙여 넣기' : '파일을 먼저 고르기 (여러 개 한꺼번에 가능)'}</span>`; return; }
   const many = files.length > 1, out = [];
   let okN = 0, itemN = 0;
   const missing = new Set();
@@ -266,8 +282,8 @@ async function upload() {
     const f = files[i];
     box.innerHTML = `<p class="note">올리는 중 ${i + 1} / ${files.length} — ${esc(f.name)}</p>`;
     let data;
-    try { data = JSON.parse((await f.text()).replace(/^\uFEFF/, '')); }
-    catch (e) { out.push(`<pre class="err">${esc(f.name)}: JSON 형식이 아님: ${esc(e.message)}\nAI에게 이 오류 문구를 그대로 붙여 넣고 고쳐 달라고 요청.</pre>`); continue; }
+    try { data = pickJson(await f.text()); }
+    catch (e) { out.push(`<pre class="err">${esc(f.name)}: JSON 형식이 아님: ${esc(e.message)}\n답이 중간에 끊겼다면 AI에게 "이어서 끝까지" 또는 "2차시까지만 다시"라고 요청.\n아니면 이 오류 문구를 AI에게 그대로 붙여 넣고 고쳐 달라고 요청.</pre>`); continue; }
     const send = async (replace) => {
       try {
         const r = await api('/upload', { data, replace });
@@ -291,6 +307,7 @@ async function upload() {
   if (still.length) out.push(`<p class="note">아직 등록되지 않은 선수 유형 ${still.length}개: ${still.map(esc).join(', ')} — 그 단원을 올리면 자동으로 연결됨.</p>`);
   $('upMsg').innerHTML = out.join('');
   $('file').value = '';
+  if (from === 'paste' && okN) $('paste').value = '';
 }
 
 // AI 요청문: 교사가 적은 단원 정보 + 문항 파일 형식(ai-format.md) + 예시(서버에서 받음)를 한 덩어리로
@@ -321,7 +338,7 @@ ${lines.map((l, i) => `- ${i + 1}차시 ${l}`).join('\n')}
 6. 교과서·문제집 문항을 그대로 옮기지 말고 새로 만들 것.
 7. prereq(선수 유형)는 넣지 말 것.
 8. 식에는 형식 문서에 적힌 연산·함수만 사용.
-9. JSON 만 출력. 앞뒤 설명 없이.
+9. 앞뒤 설명 없이 JSON 코드 블록(\`\`\`json) 하나만 출력.
 
 [문항 파일 형식]
 ${format}
