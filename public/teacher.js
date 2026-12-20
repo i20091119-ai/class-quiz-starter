@@ -214,8 +214,10 @@ function renderUnits() {
       <div class="row"><button class="btn" id="sample">예시 단원 넣기</button><span id="sampleMsg" class="note"></span></div>
     </div>
     <div class="card"><h2>AI 요청문 만들기</h2>
-      <p class="note">내 단원 정보를 적고 [요청문 복사] → ChatGPT·Gemini 등 AI 대화창에 붙여 넣기 → AI가 준 JSON 을 메모장에 붙여 넣어 <b>단원이름.json</b> 으로 저장 → 위 [문항 파일 올리기].</p>
+      <p class="note">학교급·교과·단원을 적고 [요청문 복사] → ChatGPT·Gemini 등 AI 대화창에 붙여 넣기 → AI 답의 JSON 을 복사해 위 붙여 넣기 칸에. 수학이 아닌 교과도 됨(보기 고르기·단답 위주).</p>
       <div class="ai-form">
+        <label>학교급 <select id="aiLevel"><option value="초">초등학교</option><option value="중">중학교</option><option value="고">고등학교</option></select></label>
+        <label>교과 <input id="aiSubject" type="text" value="수학" style="width:110px"></label>
         <label>학년·학기 <select id="aiGrade">${[1, 2, 3, 4, 5, 6].flatMap((g) => [1, 2].map((t) => `<option value="${g}-${t}" ${meta.class_grade == g && t === 1 ? 'selected' : ''}>${g}학년 ${t}학기</option>`)).join('')}</select></label>
         <label>단원 번호 <input id="aiNo" type="number" min="1" max="9" value="1" style="width:80px"></label>
         <label style="flex:1">단원 이름 <input id="aiTitle" type="text" placeholder="예: 곱셈"></label>
@@ -249,7 +251,7 @@ function renderUnits() {
   };
   $('aiCopy').onclick = makeAiRequest;
   // 단원 목록을 다시 그려도 적어 둔 요청문 칸이 지워지지 않게
-  const AI_F = ['aiGrade', 'aiNo', 'aiTitle', 'aiStd', 'aiLessons'];
+  const AI_F = ['aiLevel', 'aiSubject', 'aiGrade', 'aiNo', 'aiTitle', 'aiStd', 'aiLessons'];
   try { const saved = JSON.parse(store.get('aiForm') || '{}'); AI_F.forEach((k) => { if (saved[k] != null) $(k).value = saved[k]; }); } catch {}
   AI_F.forEach((k) => ($(k).oninput = $(k).onchange = () => store.set('aiForm', JSON.stringify(Object.fromEntries(AI_F.map((x) => [x, $(x).value]))))));
   $('tUnits').querySelectorAll('[data-lesson]').forEach((c) => (c.onchange = async () => { await api('/lesson-open', { lesson_id: Number(c.dataset.lesson), open: c.checked }); await loadMeta(); }));
@@ -320,18 +322,23 @@ async function upload(from) {
 // AI 요청문: 교사가 적은 단원 정보 + 문항 파일 형식(ai-format.md) + 예시(서버에서 받음)를 한 덩어리로
 async function makeAiRequest() {
   const [g, t] = $('aiGrade').value.split('-'), no = Number($('aiNo').value) || 1, title = $('aiTitle').value.trim();
+  const level = $('aiLevel').value, subject = $('aiSubject').value.trim() || '수학';
+  const LV = { 초: '초등학교', 중: '중학교', 고: '고등학교' }[level], isMath = subject === '수학';
+  const SUBJ = { 수학: 'math', 과학: 'sci', 국어: 'kor', 영어: 'eng', 사회: 'soc', 역사: 'hist', 도덕: 'eth', 정보: 'info', 기술가정: 'tech', 실과: 'tech', 음악: 'mus', 미술: 'art', 체육: 'pe' };
+  const code = SUBJ[subject] || 's' + [...subject].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 100000, 7);
   const lines = $('aiLessons').value.split('\n').map((x) => x.trim()).filter(Boolean);
   if (!title || !lines.length) { $('aiMsg').textContent = '단원 이름과 차시를 적기'; return; }
   $('aiMsg').textContent = '만드는 중…';
   try {
     const [format, ex] = await Promise.all([fetch('/ai-format.md').then((r) => r.text()), api('/ai-example')]);
-    const id = `math${g}-${t}-u${no}`;
+    const id = level === '초' && isMath ? `math${g}-${t}-u${no}` : `${{ 초: 'e', 중: 'm', 고: 'h' }[level]}-${code}${g}-${t}-u${no}`;
+    const order = level === '초' ? `${g}${t}${no}` : `${{ 중: 7, 고: 8 }[level]}${g}${t}${no}`;
     const text = `아래 [문항 파일 형식]과 [예시]를 그대로 따라, 내 단원의 문항 파일(JSON)을 만들어 줘.
 
 [내 단원]
-- 교과·학년·학기: 수학 ${g}학년 ${t}학기
+- 학교급·교과·학년·학기: ${LV} ${subject} ${g}학년 ${t}학기
 - 단원: ${no}. ${title}
-- unit.id: ${id}  (unit.grade 는 "${g}학년 ${t}학기", unit.order 는 ${g}${t}${no})
+- unit.id: ${id}  (unit.subject 는 "${subject}", unit.grade 는 "${g}학년 ${t}학기", unit.level 은 "${level}", unit.order 는 ${order})
 ${$('aiStd').value.trim() ? '- 성취기준: ' + $('aiStd').value.trim() + '\n' : ''}
 [차시와 유형]
 ${lines.map((l, i) => `- ${i + 1}차시 ${l}`).join('\n')}
@@ -341,7 +348,8 @@ ${lines.map((l, i) => `- ${i + 1}차시 ${l}`).join('\n')}
 2. 숫자만 바꾸면 되는 문항은 변수형(var). where 조건으로 단계 차이를 만들 것(받아올림 유무 등).
 3. 글로 묻는 문항은 고정형(fixed). 같은 단계에 서로 다른 문항 3개 이상.
 4. mistakes 에는 학생이 자주 보이는 오류. 오류 값이 정답과 같아지지 않게 where 로 막을 것. tag 는 교사가 읽고 바로 지도할 수 있는 말.
-5. hint 는 초등학생 말투. 정답 숫자는 쓰지 않음.
+5. hint 는 ${LV} ${g}학년 학생 눈높이의 말투. 정답은 쓰지 않음.${isMath ? '' : `
+※ ${subject} 교과: 숫자 계산이 아닌 문항은 고정형으로. 보기 고르기(choices)나 짧은 단답(answer 글자)으로 만들고, 단답 정답은 학생이 쓸 만한 다른 표기도 answer 배열에 함께 넣을 것.`}
 6. 교과서·문제집 문항을 그대로 옮기지 말고 새로 만들 것.
 7. prereq(선수 유형)는 넣지 말 것.
 8. 식에는 형식 문서에 적힌 연산·함수만 사용.
@@ -350,7 +358,7 @@ ${lines.map((l, i) => `- ${i + 1}차시 ${l}`).join('\n')}
 [문항 파일 형식]
 ${format}
 
-[예시] (3학년 1학기 1단원 중 2차시만)
+[예시] (초등 수학 3학년 1학기 1단원 중 2차시만 — 형식 참고용, 교과·학년은 내 단원 기준)
 ${JSON.stringify(ex.example, null, 1)}
 `;
     $('aiOut').value = text; $('aiOut').classList.remove('hidden');

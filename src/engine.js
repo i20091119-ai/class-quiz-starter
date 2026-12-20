@@ -223,6 +223,7 @@ export function validateUnitFile(data) {
 // 오개념 값이 정답과 같아지는 경우, 음수·소수 정답, 같은 단계 고정형 문항 부족을 찾음
 export function sampleWarnings(data, tries = 60) {
   const out = [];
+  const allowNeg = ['중', '고'].includes(data?.unit?.level);
   const LV = ['하', '중', '상'];
   (data.lessons || []).forEach((L) => (L.types || []).forEach((T) => {
     const where = `${L.no}차시 ${T.title}`;
@@ -242,7 +243,7 @@ export function sampleWarnings(data, tries = 60) {
         let inst;
         try { inst = makeInstance({ kind: 'var', body: it }); } catch { break; }
         const parts = String(inst.correct_answer).split(' ; ').map(Number);
-        if (!odd && parts.some((x) => !isFinite(x) || x < 0)) odd = `${inst.prompt.replace(/\n/g, ' ')} → ${inst.correct_answer}`;
+        if (!odd && parts.some((x) => !isFinite(x) || (x < 0 && !allowNeg))) odd = `${inst.prompt.replace(/\n/g, ' ')} → ${inst.correct_answer}`;
         if (!overlap) for (const m of it.mistakes || []) {
           try {
             const mv = [].concat(m.expr).map((e) => evalExpr(e, inst.vars));
