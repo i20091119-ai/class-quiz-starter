@@ -253,7 +253,11 @@ function renderUnits() {
   // 단원 목록을 다시 그려도 적어 둔 요청문 칸이 지워지지 않게
   const AI_F = ['aiLevel', 'aiSubject', 'aiGrade', 'aiNo', 'aiTitle', 'aiStd', 'aiLessons'];
   try { const saved = JSON.parse(store.get('aiForm') || '{}'); AI_F.forEach((k) => { if (saved[k] != null) $(k).value = saved[k]; }); } catch {}
-  AI_F.forEach((k) => ($(k).oninput = $(k).onchange = () => store.set('aiForm', JSON.stringify(Object.fromEntries(AI_F.map((x) => [x, $(x).value]))))));
+  aiLevelSync();
+  AI_F.forEach((k) => ($(k).oninput = $(k).onchange = () => {
+    if (k === 'aiLevel' || k === 'aiSubject') aiLevelSync();
+    store.set('aiForm', JSON.stringify(Object.fromEntries(AI_F.map((x) => [x, $(x).value]))));
+  }));
   $('tUnits').querySelectorAll('[data-lesson]').forEach((c) => (c.onchange = async () => { await api('/lesson-open', { lesson_id: Number(c.dataset.lesson), open: c.checked }); await loadMeta(); }));
   $('tUnits').querySelectorAll('[data-all]').forEach((b) => (b.onclick = async () => {
     const u = meta.units.find((x) => x.id === b.dataset.all);
@@ -264,6 +268,25 @@ function renderUnits() {
     if (!confirm('이 단원의 문항과 학생 응답 기록이 모두 지워짐. 계속?')) return;
     await api('/delete-unit', { unit_id: b.dataset.del }); render();
   }));
+}
+
+// 학교급·교과에 맞게 학년 목록(초 1~6, 중·고 1~3)과 칸 안 회색 예시를 바꿈
+function aiLevelSync() {
+  const level = $('aiLevel').value, math = ($('aiSubject').value.trim() || '수학') === '수학';
+  const max = level === '초' ? 6 : 3, sel = $('aiGrade'), prev = sel.value;
+  const want = level === '초' && meta?.class_grade ? `${meta.class_grade}-1` : '1-1';
+  sel.innerHTML = Array.from({ length: max }, (_, i) => i + 1).flatMap((g) => [1, 2].map((t) => `<option value="${g}-${t}">${g}학년 ${t}학기</option>`)).join('');
+  sel.value = [...sel.options].some((o) => o.value === prev) ? prev : want;
+  const EX = {
+    초: ['예: 곱셈', '[4수01-04] 곱하는 수가 한 자리 수 또는 두 자리 수인 곱셈의 계산 원리를 이해하고 그 계산을 할 수 있다.',
+      '(세 자리 수)×(몇십) - 계산하기, 상황 해결하기\n(세 자리 수)×(두 자리 수) - 계산하기, 잘못된 계산 고치기'],
+    중: ['예: 정수와 유리수', '교육과정 성취기준 코드와 문장을 그대로 붙여 넣기',
+      '정수와 유리수의 대소 관계 - 수직선에 나타내기, 크기 비교하기\n정수의 덧셈과 뺄셈 - 계산하기, 잘못된 계산 고치기'],
+    고: ['예: 다항식의 연산', '교육과정 성취기준 코드와 문장을 그대로 붙여 넣기',
+      '다항식의 곱셈 - 전개하기, 곱셈 공식 쓰기\n인수분해 - 인수분해하기, 잘못된 풀이 고치기'],
+  };
+  const [t, std, ls] = math ? EX[level] : ['예: 단원 이름', '교육과정 성취기준 코드와 문장을 그대로 붙여 넣기', '차시 이름 - 유형, 유형\n차시 이름 - 유형, 유형'];
+  $('aiTitle').placeholder = t; $('aiStd').placeholder = std; $('aiLessons').placeholder = ls;
 }
 
 // AI 답에서 JSON 부분만 꺼냄: ```json 울타리, 앞뒤 설명, BOM 을 걷어 냄
