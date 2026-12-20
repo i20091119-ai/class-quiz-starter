@@ -256,6 +256,22 @@ async function nextQuestion(env, sid, typeId) {
     .results.map((r) => r.prompt + '|' + (r.figure || '')));
   let inst = makeInstance(item);
   for (let k = 0; k < 10 && recent.has(inst.prompt + '|' + (inst.figure ? JSON.stringify(inst.figure) : '')); k++) inst = makeInstance(item);
+  // 변수형 쌍둥이: 틀린 문제와 눈에 띄게 다르도록, 여러 번 뽑아 숫자 차이가 가장 큰 것을 고름 (정답도 다르게)
+  if (isTwin && item.kind === 'var') {
+    const last = await db.prepare('SELECT vars, correct_answer FROM responses WHERE student_id=? AND item_id=? ORDER BY id DESC LIMIT 1').bind(sid, item.id).first();
+    const prev = last?.vars ? JSON.parse(last.vars) : null;
+    if (prev) {
+      const span = (k) => { const r = item.body?.vars?.[k] ?? item.vars?.[k]; return Array.isArray(r) ? Math.max(1, Math.abs(r[1] - r[0])) : 1; };
+      const dist = (v) => Object.keys(prev).reduce((a, k) => a + (typeof v[k] === 'number' && typeof prev[k] === 'number' ? Math.abs(v[k] - prev[k]) / span(k) : 0), 0);
+      let best = inst, bestD = String(inst.correct_answer) === String(last.correct_answer) ? -1 : dist(inst.vars || {});
+      for (let k = 0; k < 15; k++) {
+        const c = makeInstance(item);
+        const d = String(c.correct_answer) === String(last.correct_answer) ? -1 : dist(c.vars || {});
+        if (d > bestD) { best = c; bestD = d; }
+      }
+      inst = best;
+    }
+  }
   const ins = await db.prepare(
     `INSERT INTO responses (student_id,type_id,item_id,level,is_twin,pre,vars,figure,prompt,choices,unit,correct_answer,issued_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
